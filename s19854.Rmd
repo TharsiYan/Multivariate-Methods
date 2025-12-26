@@ -1,0 +1,301 @@
+---
+title: "project"
+author: "S19854"
+date: "2025-05-02"
+output:
+  html_document: default
+  pdf_document: default
+  word_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+This CSV file contains a simulated yet realistic dataset titled “Student Habits vs Academic Performance: A Simulated Study”, featuring 1,000 student records. Each row represents an individual student, capturing daily lifestyle habits such as study time, sleep, social media use, diet quality, mental health rating, and more—mapped against their final exam score. Designed for machine learning, regression, classification, EDA, and data visualization tasks, this dataset is ideal for educational analysis and experimentation in data science projects. It's structured, clean, and ready for exploration, modeling, and storytelling.
+
+```{r}
+library(readr)
+student_data <- read_csv("C:/Users/DELL/Downloads/student_habits_performance.csv")
+head(student_data)
+```
+
+```{r}
+str(student_data)
+```
+```{r}
+summary(student_data)
+```
+
+
+##Data Preprocessing
+
+
+
+```{r}
+library(dplyr)
+colSums(is.na(student_data))
+
+```
+
+```{r}
+library(tidyverse)
+library(caret)
+
+```
+
+```{r}
+student_data <- student_data %>% select(-student_id)
+```
+
+```{r}
+student_data <- na.omit(student_data)
+```
+
+```{r}
+categorical_vars <- c("gender", "part_time_job", "diet_quality",
+                      "parental_education_level", "internet_quality",
+                      "extracurricular_participation")
+student_data[categorical_vars] <- lapply(student_data[categorical_vars], as.factor)
+
+
+```
+
+```{r}
+student_data$performance <- cut(student_data$exam_score,
+                        breaks = c(-Inf, 50, 75, Inf),
+                        labels = c("Low", "Medium", "High"))
+head(student_data$performance)
+```
+
+```{r}
+dummy_model <- dummyVars(" ~ .", data = student_data)
+data_encoded <- data.frame(predict(dummy_model, newdata = student_data))
+```
+
+```{r}
+data_scaled <- scale(data_encoded)
+```
+
+##Principal Component Analysis (PCA)
+
+```{r}
+library(FactoMineR)
+library(factoextra)
+
+```
+
+```{r}
+pca_result <- prcomp(data_scaled, center = TRUE, scale. = TRUE)
+summary(pca_result)
+```
+
+```{r}
+fviz_eig(pca_result, addlabels = TRUE)
+```
+
+```{r}
+fviz_pca_biplot(pca_result, repel = TRUE)
+```
+
+## Factor Analysis (FA)
+
+```{r}
+library(psych)
+library(caret)
+```
+
+```{r}
+fa.parallel(data_scaled, fa = "fa")
+
+```
+
+```{r}
+data_clean <- data_encoded[, sapply(data_encoded, function(x) all(is.finite(x)))]
+```
+
+```{r}
+nzv <- nearZeroVar(data_clean)
+if (length(nzv) > 0) {
+  data_clean <- data_clean[, -nzv]
+}
+```
+
+```{r}
+data_clean <- data_clean[complete.cases(data_clean), ]
+data_clean <- data_clean[apply(data_clean, 1, function(x) all(is.finite(x))), ]
+```
+
+
+```{r}
+high_cor <- findCorrelation(cor(data_clean), cutoff = 0.99)
+if (length(high_cor) > 0) {
+  data_clean <- data_clean[, -high_cor]
+}
+```
+
+```{r}
+data_scaled <- scale(data_clean)
+```
+
+
+```{r}
+
+fa_result <- fa(data_scaled, nfactors = 3, rotate = "varimax", fm = "pa")
+print(fa_result$loadings, cutoff = 0.3)
+```
+
+```{r}
+print(fa_result$loadings, cutoff = 0.3)
+fa.diagram(fa_result)
+```
+
+##Canonical Correlation Analysis (CCA)
+
+```{r}
+library(CCA)
+library(CCP)
+library(dplyr)
+```
+
+```{r}
+class(student_data)
+names(student_data)
+```
+```{r}
+select
+```
+```{r}
+library(dplyr)  
+select
+```
+
+
+```{r}
+set1 <- dplyr::select(student_data, study_hours_per_day, social_media_hours, 
+                      netflix_hours, sleep_hours, exercise_frequency)
+
+set2 <- dplyr::select(student_data, attendance_percentage, 
+                      mental_health_rating, exam_score)
+
+
+```
+
+```{r}
+X <- scale(set1)
+Y <- scale(set2)
+```
+
+```{r}
+cca_result <- cancor(X, Y)
+print(cca_result$cor)
+print(cca_result$xcoef)
+print(cca_result$ycoef)
+```
+
+```{r}
+p.asym(cca_result$cor, nrow(student_data), ncol(X), ncol(Y), tstat = "Wilks")
+```
+
+##Linear Discriminant Analysis (LDA)
+
+```{r}
+library(MASS)
+library(caret)
+library(dplyr)
+
+```
+
+```{r}
+lda_data <- student_data %>% dplyr::select(-exam_score)
+```
+
+```{r}
+set.seed(123)
+split <- createDataPartition(lda_data$performance, p = 0.8, list = FALSE)
+train <- lda_data[split, ]
+test  <- lda_data[-split, ]
+```
+
+```{r}
+lda_model <- lda(performance ~ ., data = train)
+lda_pred <- predict(lda_model, test)
+
+```
+
+```{r}
+confusionMatrix(lda_pred$class, test$performance)
+```
+
+```{r}
+library(MASS)
+library(ggplot2)
+library(dplyr)
+
+
+lda_model <- lda(performance ~ ., data = train)
+
+
+lda_pred <- predict(lda_model)
+lda_values <- data.frame(lda_pred$x, performance = train$performance)
+
+
+ggplot(lda_values, aes(x = LD1, y = LD2, color = performance)) +
+  geom_point(alpha = 0.7) +
+  labs(title = "LDA: Discriminant Function Plot",
+       x = "Linear Discriminant 1",
+       y = "Linear Discriminant 2") +
+  theme_minimal()
+
+```
+
+
+##Structural Equation Modeling (SEM)
+
+```{r}
+library(lavaan)
+library(semPlot)
+```
+
+```{r}
+sem_data <- student_data %>%
+  dplyr::select(study_hours_per_day, social_media_hours, netflix_hours, sleep_hours,
+         exercise_frequency, mental_health_rating, exam_score) %>%
+  scale() %>% as.data.frame()
+```
+
+```{r}
+sem_model <- '
+  mental_health_rating ~ study_hours_per_day + social_media_hours + netflix_hours + sleep_hours + exercise_frequency
+  exam_score ~ mental_health_rating + study_hours_per_day + social_media_hours + netflix_hours + sleep_hours + exercise_frequency
+'
+```
+
+```{r}
+fit <- sem(sem_model, data = sem_data)
+```
+
+```{r}
+summary(fit, fit.measures = TRUE, standardized = TRUE)
+semPaths(fit, whatLabels = "std", layout = "tree", edge.label.cex = 0.8)
+```
+
+```{r}
+library(semPlot)
+
+
+semPaths(fit, 
+         whatLabels = "std",        
+         layout = "tree",           
+         edge.label.cex = 1.0,        
+         label.cex =2.5,      
+         sizeMan = 8,               
+         sizeLat = 8,             
+         nCharNodes = 0,            
+         color = list(lat = "skyblue", man = "lightblue"),  
+         edge.color = "black",      
+         fade = FALSE,              
+         title = FALSE)
+
+```
+
